@@ -1,0 +1,49 @@
+# À créer dans GitHub sous le nom : .github/workflows/meteo.yml
+# Relève les METAR et TAF toutes les 30 minutes (source NOAA, sans clé).
+name: METAR et TAF
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: meteo
+jobs:
+  releve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Télécharger les METAR et TAF
+        run: |
+          mkdir d && cd d
+          cat > /tmp/releve.py <<'PY'
+          import json, time, urllib.request
+          def get(u):
+              r = urllib.request.Request("https://aviationweather.gov/api/data/" + u, headers={"User-Agent": "plan-ulm-github"})
+              with urllib.request.urlopen(r, timeout=40) as f:
+                  t = f.read().decode()
+              return json.loads(t) if t.strip() else []
+          metar = {}
+          for box in ("41,-5.5,46.5,2.5", "41,2.5,46.5,10", "46.5,-5.5,51.5,2.5", "46.5,2.5,51.5,8.5"):
+              for x in get("metar?format=json&bbox=" + box):
+                  metar[x["icaoId"]] = {k: x.get(k) for k in ("icaoId", "rawOb", "obsTime", "lat", "lon", "fltCat")}
+          assert metar, "aucun METAR recu"
+          ids, taf = sorted(metar), []
+          for i in range(0, len(ids), 80):
+              try:
+                  taf += [{"icaoId": t["icaoId"], "rawTAF": t["rawTAF"]} for t in get("taf?format=json&ids=" + ",".join(ids[i:i+80]))]
+              except Exception as e:
+                  print("TAF:", e)
+          json.dump({"time": int(time.time()), "metar": list(metar.values()), "taf": taf}, open("metar.json", "w"))
+          print(len(metar), "METAR,", len(taf), "TAF")
+          PY
+          python3 /tmp/releve.py
+      - name: Publier
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd d
+          git init -q -b meteo-data
+          git add metar.json
+          git -c user.name=meteo -c user.email=meteo@users.noreply.github.com commit -qm "METAR et TAF"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" meteo-data
