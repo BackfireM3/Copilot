@@ -1008,7 +1008,7 @@ function makeMission(t,dep){
     sc.sec={lat:ob.lat,lng:ob.lng};
     sc.ind=[`Lettre de colonne : ${colName(x)}`,`Case : ${colName(x)}${y+1}`];
     {let q=be(bull,ob);sc.ind.unshift(`Depuis le bullseye : environ ${Sa(Math.round((q.tc-Zs(bull)+360)/10)*10)} magnétique, ${Math.round(q.d)} NM`)}
-    txt.push(`${pick(["Un pilote éjecté","Un agent","Un éclaireur","Un membre d’équipage"])}, indicatif « ${pick(["Cormoran","Falaise","Cidre","Korrigan","Sarrasin","Mouette"])} », attend dans la grille de recherche. Trouvez sa case, survolez-la, puis rentrez. Ouvrez les indices un par un : moins vous en utilisez, mieux c’est.`)}
+    txt.push(`${Z.who||pick(["Un pilote éjecté","Un agent","Un éclaireur","Un membre d’équipage"])}, indicatif « ${pick(["Cormoran","Falaise","Cidre","Korrigan","Sarrasin","Mouette"])} », attend dans la grille de recherche. Trouvez sa case, survolez-la, puis rentrez. Ouvrez les indices un par un : moins vous en utilisez, mieux c’est.`)}
   else if(t==="drop"){ // trois zones de 600 x 400 m (3 x 2 cases de 200 m), grand axe dans l'axe d'arrivée
     let cum=0,zs=[wa,ob,wb].map((p,q)=>{let l=be(q?[wa,ob,wb][q-1]:dep,p);cum+=l.d;
       add({type:"grid",name:"Zone de poser "+(q+1),color:ue[4],lat:p.lat,lng:p.lng,size:.2,unit:"km",cols:3,rows:2,rot:Math.round((l.tc-90+360)%360)});
@@ -1126,29 +1126,91 @@ br.mdel=()=>{Lt.items=Lt.items.filter(i=>!i.sc);Lt.sc=null;At=null;misRedo()};
    Le vol suivant n'est tiré qu'après le résultat du précédent, car il en dépend. */
 var CAMP=[
  {n:"Repérage",t:"lig",df:1,k:.5,z:{cl:false,cn:0,mr:"no",mj:"no",mv:"no",mc:"no"},
-  h:"Une équipe d’éclaireurs alliée va s’installer dans le secteur. Avant son arrivée, reconnaissez les lieux : trois points à observer. Aucune menace n’est signalée.",
   w:"les trois points sont survolés, puis retour à la base.",q:"navigation, tenue du cap et de l’heure"},
  {n:"Premier ravitaillement",t:"drop",df:1,k:.6,z:{cl:false,cn:0,mlo:5,mhi:9,mr:"no",mj:"no",mv:"no",mc:"no"},
-  h:"Les éclaireurs sont en place, mais il leur manque des vivres et des batteries. Trois largages simulés, à l’heure et dans le bon axe.",
   w:"au moins deux passages dans la bonne case, à une minute près.",q:"précision et chronométrage"},
  {n:"La ligne",t:"lig",df:2,k:.7,z:{cl:true,cn:0,mlo:5,mhi:9,mr:"no",mj:"no",mv:"no",mc:"no"},
-  h:"L’adversaire s’est avancé et une ligne sépare maintenant les deux camps. Observez trois points pour savoir où il s’est arrêté, en passant par les gates ouvertes.",
   w:"les trois points sont survolés, chaque gate est passée dans sa fenêtre, la FLOT n’est jamais franchie.",q:"fenêtres horaires et couloirs"},
  {n:"Premières menaces",t:"buf",df:2,k:.75,z:{cl:true,cn:2,mlo:5,mhi:14,mr:"no",mj:"no",mv:"no",mc:"no"},
-  h:"Des batteries à courte portée viennent d’être repérées le long de la ligne. Un dépôt adverse serait installé derrière elles. Allez le confirmer en les contournant.",
   w:"l’objectif est survolé sans entrer dans un cercle de menace.",q:"tracé d’une route de contournement"},
  {n:"Sans nouvelles",t:"per",df:3,k:.85,z:{cl:true,cn:2,mlo:5,mhi:20,mr:"ok",mj:"no",mv:"no",mc:"ok"},
-  h:"L’adversaire a réagi à la découverte du dépôt et une personne manque à l’appel. Retrouvez-la dans la grille de recherche. Un radar de veille surveille désormais le secteur.",
   w:"la bonne case est survolée avec deux indices au plus.",q:"recherche en grille, bullseye"},
  {n:"Silence radio",t:"buf",df:4,k:.9,z:{cl:true,cn:3,mlo:5,mhi:45,mr:"ok",mj:"ok",mv:"no",mc:"ok"},
-  h:"Les liaisons avec l’équipe sont coupées par du brouillage. Le poste adverse qui le coordonne est votre objectif : confirmez sa position. Une batterie à plus longue portée impose de suivre les corridors.",
   w:"l’objectif est survolé en restant dans les corridors.",q:"carte, cap et chrono sous brouillage"},
  {n:"Dernier ravitaillement",t:"drop",df:4,k:.95,z:{cl:true,cn:4,mlo:5,mhi:60,mr:"ok",mj:"ok",mv:"ok",mc:"dec"},
-  h:"Le secteur devient intenable et le repli de l’équipe est décidé. Il lui faut un dernier ravitaillement pour tenir jusque-là. Attention, l’adversaire diffuse de faux corridors.",
   w:"au moins deux passages réussis, sans emprunter de leurre ni survoler une zone compromise.",q:"tri des informations en vol"},
  {n:"Le repli",t:"tot",df:5,k:1,z:{cl:true,cn:6,mlo:5,mhi:80,mr:"ok",mj:"ok",mv:"ok",mc:"dec"},
-  h:"L’équipe se replie aujourd’hui, mais son dernier guetteur est resté de l’autre côté. Retrouvez-le et rentrez : tout ce que vous avez appris sert ici.",
   w:"la bonne case est survolée avec deux indices au plus, sans franchir la FLOT ni emprunter de leurre.",q:"tout à la fois"}];
+// Histoires : n = titre, i = situation de départ ({base} = terrain), v = les 8 vols dans l'ordre de CAMP, e = fin réussie. Lieux et camps fictifs.
+var HIST=[
+ {n:"Les éclaireurs",
+  i:"Depuis dix jours, une force adverse se masse au-delà du secteur de {base}. Les routes sont surveillées et les avions rapides trop voyants. Le commandement confie donc à une petite section d’ULM le soutien d’une équipe de six éclaireurs, chargée d’observer ces mouvements. Vous volez de jour, seul, avec peu de moyens.",
+  v:["Les éclaireurs partent demain. Avant leur arrivée, reconnaissez les lieux : trois points à observer. Aucune menace n’est signalée.",
+     "L’équipe est en place, mais il lui manque des vivres et des batteries. Trois largages simulés, à l’heure et dans le bon axe.",
+     "L’adversaire s’est avancé et une ligne sépare maintenant les deux camps. Observez trois points pour savoir où il s’est arrêté.",
+     "Des batteries à courte portée viennent d’être repérées. Un dépôt serait installé derrière elles : allez le confirmer en les contournant.",
+     "Un éclaireur n’est pas rentré de sa patrouille. Retrouvez-le dans la grille de recherche. Un radar de veille surveille désormais le secteur.",
+     "Le brouillage coupe les liaisons avec l’équipe. Confirmez la position du poste qui le coordonne, en suivant les corridors.",
+     "Le secteur devient intenable et le repli est décidé. L’équipe a besoin d’un dernier ravitaillement. L’adversaire diffuse de faux corridors.",
+     "L’équipe se replie aujourd’hui, mais son guetteur est resté de l’autre côté. Retrouvez-le et rentrez."],
+  e:"Les six éclaireurs sont rentrés et leurs observations ont permis de renforcer le secteur à temps."},
+ {n:"Le village isolé",
+  i:"Une crue a emporté les deux ponts qui menaient à un village, à portée de {base}. Une milice en profite pour occuper les hauteurs et bloquer les secours. Une équipe médicale de quatre personnes est restée auprès des habitants. Les hélicoptères sont pris ailleurs : votre ULM est le seul lien avec elle.",
+  v:["Personne ne sait quels accès tiennent encore. Observez trois points : les deux ponts et la route haute. Aucune menace n’est signalée.",
+     "L’équipe médicale manque de pansements et d’insuline. Trois largages simulés, à l’heure et dans le bon axe.",
+     "La milice a installé des barrages et une ligne de séparation est fixée. Observez trois points pour savoir ce qui reste ouvert.",
+     "Des batteries à courte portée protègent les barrages. Leur point de ravitaillement est à confirmer : approchez-le en les contournant.",
+     "Une infirmière partie visiter une ferme n’est pas revenue. Retrouvez-la dans la grille de recherche. Un radar de veille est entré en service.",
+     "Les radios du village ne passent plus. Localisez le poste de brouillage, en suivant les corridors.",
+     "Une évacuation est négociée, mais il faut tenir jusque-là. Dernier ravitaillement du village. De faux corridors circulent sur les ondes.",
+     "Le convoi d’évacuation part aujourd’hui. Le médecin resté avec le dernier blessé n’est pas au rendez-vous : retrouvez-le et rentrez."],
+  e:"Le convoi est passé, médecin compris, et le village est évacué."},
+ {n:"La station météo",
+  i:"Trois techniciens entretiennent une station de mesure en terrain neutre, non loin de {base}. Ses relevés servent aux deux camps, jusqu’au jour où l’un d’eux décide de s’en emparer. Officiellement, rien ne se passe. Officieusement, on vous demande de garder le contact avec la station, discrètement.",
+  v:["La station signale des passages inhabituels. Observez trois points autour d’elle. Aucune menace n’est signalée.",
+     "La route est coupée par un contrôle et le groupe électrogène va manquer de pièces. Trois largages simulés, à l’heure et dans le bon axe.",
+     "Le terrain neutre est partagé en deux par une ligne. Observez trois points pour savoir de quel côté se trouvent les accès.",
+     "Des batteries à courte portée sont arrivées de nuit. Un camp serait installé derrière elles : allez le confirmer en les contournant.",
+     "Un technicien parti réparer un capteur ne répond plus. Retrouvez-le dans la grille de recherche. Un radar de veille couvre maintenant la zone.",
+     "La station n’émet plus : ses fréquences sont brouillées. Confirmez la position du poste responsable, en suivant les corridors.",
+     "L’ordre de fermeture est donné, mais il faut deux jours pour sauver les données. Dernier ravitaillement. De faux corridors sont diffusés.",
+     "La station ferme aujourd’hui. Le chef d’équipe est resté couper les derniers appareils : retrouvez-le et rentrez."],
+  e:"Les techniciens sont rentrés avec dix ans de relevés, et la station n’a rien livré."},
+ {n:"L’équipage perdu",
+  i:"Un avion de transport s’est posé en catastrophe à portée de {base}. Ses cinq occupants sont vivants et cachés dans une ferme amie. L’adversaire a trouvé l’épave et fouille la région. Un sauvetage classique attirerait l’attention : un ULM, lui, passe pour un voisin.",
+  v:["Avant tout contact, vérifiez les abords de la ferme et les chemins qui y mènent : trois points à observer. Aucune menace n’est signalée.",
+     "L’équipage est localisé. Il lui faut de l’eau, une radio et des soins. Trois largages simulés, à l’heure et dans le bon axe.",
+     "Les recherches s’organisent et une ligne coupe la région. Observez trois points pour repérer les zones déjà fouillées.",
+     "Des batteries à courte portée protègent les équipes de recherche. Leur poste de commandement est à confirmer, en les contournant.",
+     "Le mécanicien s’est séparé du groupe pour éviter une patrouille. Retrouvez-le dans la grille de recherche. Un radar de veille est actif.",
+     "La radio de l’équipage est brouillée. Confirmez la position du poste qui en est la cause, en suivant les corridors.",
+     "Le départ est fixé. Dernier ravitaillement pour la marche jusqu’au point de rendez-vous. Méfiez-vous des faux corridors.",
+     "L’équipage marche vers la ligne aujourd’hui. Le commandant de bord, blessé, a pris du retard : retrouvez-le et rentrez."],
+  e:"Les cinq occupants ont repassé la ligne. L’adversaire fouille encore autour de l’épave."},
+ {n:"Le cessez-le-feu",
+  i:"Un cessez-le-feu fragile vient d’être signé dans la région de {base}. Une mission de cinq observateurs doit vérifier que chaque camp recule comme promis. Elle n’a ni avion ni escorte : votre ULM lui sert d’yeux et de coursier. Très vite, les constats ne correspondent plus aux promesses.",
+  v:["La mission s’installe. Observez les trois positions qui doivent être évacuées. Aucune menace n’est signalée.",
+     "Les observateurs ont besoin de vivres et de matériel photo. Trois largages simulés, à l’heure et dans le bon axe.",
+     "La ligne de cessez-le-feu est tracée sur la carte. Observez trois points pour vérifier qu’elle est respectée.",
+     "Des batteries à courte portée, interdites par l’accord, sont apparues. Le dépôt qui les alimente est à confirmer, en les contournant.",
+     "Un observateur n’a pas donné signe de vie depuis un contrôle routier. Retrouvez-le dans la grille de recherche. Un radar de veille a été rallumé.",
+     "Les rapports de la mission ne passent plus : ses liaisons sont brouillées. Confirmez la position du poste en cause, en suivant les corridors.",
+     "L’accord est rompu et la mission prépare son départ. Dernier ravitaillement. De faux corridors sont annoncés.",
+     "La mission se retire aujourd’hui. L’observateur qui garde les preuves n’est pas au rendez-vous : retrouvez-le et rentrez."],
+  e:"Les observateurs sont rentrés avec leurs preuves, et les négociations reprennent."},
+ {n:"Le relais de montagne",
+  i:"Un relais radio isolé transmet les messages de toute la vallée de {base}. Quatre volontaires s’y relaient pour le garder en marche. L’adversaire prépare une avancée et veut d’abord faire taire ce relais. Tant qu’il émet, la population peut être prévenue.",
+  v:["Les volontaires montent au relais. Observez trois points sur leurs accès. Aucune menace n’est signalée.",
+     "Le relais tourne sur batteries et elles s’épuisent. Trois largages simulés, à l’heure et dans le bon axe.",
+     "L’avancée a commencé et une ligne coupe la vallée. Observez trois points pour prévenir les habitants à temps.",
+     "Des batteries à courte portée encadrent la route du relais. Une colonne se regroupe derrière : allez le confirmer en les contournant.",
+     "Une volontaire descendue chercher de l’eau n’est pas remontée. Retrouvez-la dans la grille de recherche. Un radar de veille est en service.",
+     "Faute d’atteindre le relais, l’adversaire le brouille. Confirmez la position du poste de brouillage, en suivant les corridors.",
+     "Les habitants évacuent et le relais doit émettre jusqu’au bout. Dernier ravitaillement. L’adversaire diffuse de faux corridors.",
+     "L’évacuation est terminée et le relais s’arrête aujourd’hui. Le dernier opérateur est encore sur place : retrouvez-le et rentrez."],
+  e:"La vallée a été prévenue à temps et les quatre volontaires sont rentrés."}];
+function campH(c){return HIST[c.hi]||HIST[0]}
+function campIntro(c){return campH(c).i.replace("{base}",c.dep.name)}
 var CRES={ok:["Réussi",2],pa:["Partiel",1],ko:["Échoué",0]};
 function campGet(){ // relecture depuis le stockage
   let c=fe.get("ulm.camp");
@@ -1162,24 +1224,24 @@ function campSync(c){ // garde les indices ouverts et les retouches du vol affic
   if(JSON.stringify(p)!==JSON.stringify(c.plans[i])){c.plans[i]=JSON.parse(JSON.stringify(p));campSet(c)}}
 function campWith(o,f){let s=Z;Z={...Z,...o};try{return f()}finally{Z=s}} // réglages provisoires, jamais enregistrés
 function campMin(c,i){return Math.max(30,Math.round(c.mm*CAMP[i].k/5)*5)}
-function campNew(txt,zone,mm,mo){ // cherche une base d'où le vol le plus long passe sans site sensible
+function campNew(txt,zone,mm,mo,hi){ // cherche une base d'où le vol le plus long passe sans site sensible
   let best=null;
   for(let k=0;k<25;k++){let dep=campWith({mz:zone},()=>findDep(txt));if(!dep)return null;
     curC=CTRY[dep.c]?dep.c:ctryOf(dep)||"FR";
     let r=makeRoute(dep,Z.tas*mm/60*.92);
     if(r&&(!best||r.hit<best.hit))best={dep,ax:r.th,hit:r.hit};
     if(best&&!best.hit)break}
-  return best&&{id:ba(),nom:opName(),vol:pick(VOLN)+" "+Math.floor(rnd(1,10)),dep:best.dep,ax:best.ax,mm,mo,res:[],plans:[]}}
+  return best&&{id:ba(),nom:opName(),vol:pick(VOLN)+" "+Math.floor(rnd(1,10)),dep:best.dep,ax:best.ax,mm,mo,res:[],plans:[],hi:HIST[hi]?+hi:Math.floor(Math.random()*HIST.length)}}
 function campMake(c,i){
   let v=CAMP[i],pr=c.res[i-1],m=null,score=x=>x.sc.hit*4+(x.wl&&!x.items.some(t=>t.nx)?3:0)+(x.sc.log?1:0);
-  campWith({...v.z,cn:v.z.cn+(pr==="ko"?1:0),mo:c.mo,mm:campMin(c,i),ct:c.ax},()=>{
+  campWith({...v.z,cn:v.z.cn+(pr==="ko"?1:0),mo:c.mo,mm:campMin(c,i),ct:c.ax,who:"La personne recherchée"},()=>{
     for(let k=0;k<40&&!(m&&!score(m));k++){if(k===30)Z.ct=null; // axe bloqué (mer, frontière) : on le libère
       let x=makeMission(v.t,c.dep);if(x&&(!m||score(x)<score(m)))m=x}});
   if(!m)return null;
   Object.assign(m.sc,{nom:c.nom+" "+(i+1)+"/"+CAMP.length,vol:c.vol+(i+1),cc:c.id,cv:i+1});
-  let t=[`Vol ${i+1}, ${v.n}. ${v.h}`];
+  let t=[`Vol ${i+1}, ${v.n}. ${campH(c).v[i]}`];if(!i)t.unshift(campIntro(c));
   if(pr==="ko")t.push("Suite du vol précédent, échoué : l’adversaire a eu le temps d’ajouter une menace.");
-  if(pr==="ok"&&m.sc.ind.length){m.sc.n=1;t.push("Suite du vol précédent, réussi : les éclaireurs vous offrent le premier indice.")}
+  if(pr==="ok"&&m.sc.ind.length){m.sc.n=1;t.push("Suite du vol précédent, réussi : vos contacts au sol vous donnent le premier indice.")}
   m.sc.txt.unshift(...t);m.sc.txt.push("Réussite : "+v.w);
   return m}
 function campShow(c,i){let p=su(c.plans[i]);
@@ -1187,6 +1249,7 @@ function campShow(c,i){let p=su(c.plans[i]);
 x4.camp=()=>{let c=campGet();return c?"Campagne "+c.nom:"Campagne de 8 vols"};
 P4.camp=()=>{let c=campGet(),dots=n=>`<span role="img" aria-label="Difficulté ${n} sur 5">${"●".repeat(n)+"○".repeat(5-n)}</span>`;
   if(!c)return `<p>Une histoire en 8 vols depuis la même base. La difficulté monte à chaque étape, et le résultat d’un vol change le suivant.</p>
+  <label class="f"><span>Histoire</span><select id="cp-h"><option value="">Au hasard</option>${HIST.map((h,k)=>`<option value="${k}">${h.n}</option>`).join("")}</select></label>
   <label class="f"><span>Zone de la base</span><select id="cp-z">${zoneOpts(Z.mz)}</select></label>
   <label class="f"><span>Base précise</span><input id="cp-d" placeholder="Code OACI, vide = hasard" autocomplete="off" autocapitalize="characters"></label>
   <label class="f"><span>Durée du dernier vol (min)</span><input type="number" id="cp-m" min="60" max="300" step="5" inputmode="numeric" value="${Math.max(60,Z.mm)}"></label>
@@ -1195,15 +1258,15 @@ P4.camp=()=>{let c=campGet(),dots=n=>`<span role="img" aria-label="Difficulté $
   <h3>Les 8 vols</h3><ol class="cpl">${CAMP.map(v=>`<li><b>${v.n}</b> ${dots(v.df)}<br><small>${(v.t==="lig"&&!v.z.cl?"Observation":MIS[v.t])}. Travail : ${v.q}.</small></li>`).join("")}</ol>${SAFE}`;
   campSync(c);
   let i=c.res.length,v=CAMP[i],on=campCur(c),pts=c.res.reduce((a,r)=>a+CRES[r][1],0),
-    end=pts>=13?"L’équipe est rentrée au complet et l’adversaire n’a rien vu venir. Campagne gagnée.":pts>=7?"L’équipe est rentrée, mais le secteur reste disputé. Succès partiel.":"Le repli s’est fait dans la confusion et l’adversaire tient le secteur. Campagne perdue.",
-    now=v?`<h3>Vol ${i+1} sur ${CAMP.length} : ${v.n}</h3><p>${dots(v.df)} · ${campMin(c,i)} min au plus</p><p>${v.h}</p><p class="sum"><b>Réussite</b> : ${v.w}</p>
+    end=pts>=13?campH(c).e+" Campagne gagnée.":pts>=7?"L’essentiel est sauvé, mais le secteur reste disputé. Succès partiel.":"Le repli s’est fait dans la confusion et l’adversaire tient le secteur. Campagne perdue.",
+    now=v?`<h3>Vol ${i+1} sur ${CAMP.length} : ${v.n}</h3><p>${dots(v.df)} · ${campMin(c,i)} min au plus</p><p>${campH(c).v[i]}</p><p class="sum"><b>Réussite</b> : ${v.w}</p>
     <div class="row">${c.plans[i]?(on===i?'<button class="pri" data-a="campms">Voir la mission</button>':`<button class="pri" data-a="campv" data-v="${i}">Afficher ce vol</button>`)+'<button data-a="campre">Autre tirage</button>':'<button class="pri" data-a="campre">Préparer ce vol</button>'}</div>
     ${c.plans[i]?`<p>Résultat du vol :</p><div class="row">${Object.entries(CRES).map(([k,r])=>`<button data-a="campr" data-v="${k}">${r[0]}</button>`).join("")}</div><p class="hint">Un vol reporté ou écourté pour la météo ou la sécurité n’est pas un échec : refaites-le un autre jour.</p>`:""}`
     :`<h3>Campagne terminée</h3><p class="sum"><b>${pts} points sur ${2*CAMP.length}</b><br>${end}</p>`;
-  return `<p>Base : <b>${mt(c.dep.name)}</b></p>${now}<h3>Déroulé</h3><ol class="cpl">${CAMP.map((x,k)=>`<li${k>i?' class="off"':""}><b>${x.n}</b> ${dots(x.df)}${c.res[k]?` · ${CRES[c.res[k]][0]}`:k===i?" · en cours":""}${c.res[k]&&c.plans[k]&&on!==k?` <button class="cp" data-a="campv" data-v="${k}">Revoir</button>`:""}</li>`).join("")}</ol>
+  return `<p>Base : <b>${mt(c.dep.name)}</b></p><details${i||c.plans[0]?"":" open"}><summary>Histoire : ${campH(c).n}</summary><p>${mt(campIntro(c))}</p></details>${now}<h3>Déroulé</h3><ol class="cpl">${CAMP.map((x,k)=>`<li${k>i?' class="off"':""}><b>${x.n}</b> ${dots(x.df)}${c.res[k]?` · ${CRES[c.res[k]][0]}`:k===i?" · en cours":""}${c.res[k]&&c.plans[k]&&on!==k?` <button class="cp" data-a="campv" data-v="${k}">Revoir</button>`:""}</li>`).join("")}</ol>
   <div class="row">${i?'<button data-a="campb">Corriger le dernier résultat</button>':""}<button class="dg" data-a="campx">${v?"Abandonner":"Nouvelle campagne"}</button></div>${SAFE}`};
 br.campgo=()=>{let n=parseFloat(lt("#cp-m").value),mm=isFinite(n)?Math.min(300,Math.max(60,n)):90,
-  c=campNew(lt("#cp-d").value,lt("#cp-z").value,mm,lt("#cp-o").value);
+  c=campNew(lt("#cp-d").value,lt("#cp-z").value,mm,lt("#cp-o").value,lt("#cp-h").value);
   if(!c)return Zt("Aucune base possible. Essayez une autre zone, un code OACI ou une autre durée.");
   if(campSet(c)){ai("camp");K.setView(c.dep,9)}};
 br.campre=async()=>{let c=campGet(),i=c?c.res.length:0;if(!c||!CAMP[i])return;
