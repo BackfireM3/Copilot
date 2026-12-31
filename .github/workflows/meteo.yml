@@ -11,18 +11,26 @@ concurrency: meteo
 jobs:
   releve:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Télécharger les METAR et TAF
         run: |
           mkdir d && cd d
           cat > /tmp/releve.py <<'PY'
           import json, time, urllib.request
+          debut = time.time()
           def get(u):
               r = urllib.request.Request("https://aviationweather.gov/api/data/" + u, headers={"User-Agent": "plan-ulm-github"})
-              with urllib.request.urlopen(r, timeout=40) as f:
-                  t = f.read().decode()
-              return json.loads(t) if t.strip() else []
+              for pause in (10, 30, 60, None):  # le serveur NOAA répond parfois 502 ou 504 : jusqu'à 4 essais
+                  try:
+                      with urllib.request.urlopen(r, timeout=40) as f:
+                          t = f.read().decode()
+                      return json.loads(t) if t.strip() else []
+                  except Exception as e:
+                      if pause is None or time.time() - debut > 300 or getattr(e, "code", 500) in (400, 401, 403, 404):
+                          raise
+                      print("Nouvel essai dans", pause, "s :", e, flush=True)
+                      time.sleep(pause)
           metar = {}
           for box in ("41,-5.5,46.5,2.5", "41,2.5,46.5,10", "46.5,-5.5,51.5,2.5", "46.5,2.5,51.5,8.5"):
               for x in get("metar?format=json&bbox=" + box):
